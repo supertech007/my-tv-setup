@@ -35,12 +35,14 @@ import java.time.LocalDate
 @Composable
 fun HistoryScreen(history: WatchHistory, keepDays: Int, imageLoader: ImageLoader, tracking: Boolean,
                   onOpen: (HistoryEntry) -> Unit, onBack: () -> Unit) {
-    val entries by history.entries.collectAsState()
+    val all by history.entries.collectAsState()
+    val pm = LocalContext.current.packageManager
+    // Entries from an app that has since been uninstalled are hidden (and come back if it is reinstalled).
+    val entries = remember(all) { all.filter { isInstalled(pm, it.pkg) } }
     var confirmClear by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
     val today = remember { LocalDate.now() }
     var byApp by remember { mutableStateOf(false) }
-    val pm = LocalContext.current.packageManager
     val groups = remember(entries, byApp) {
         if (byApp) entries.groupBy { appLabel(pm, it.pkg) }.toList() else entries.groupBy { historyDay(it.at, today) }.toList()
     }
@@ -107,6 +109,9 @@ private fun HistoryTile(entry: HistoryEntry, imageLoader: ImageLoader, modifier:
         }
     }
 }
+
+private fun isInstalled(pm: android.content.pm.PackageManager, pkg: String) =
+    runCatching { pm.getApplicationInfo(pkg, 0) }.isSuccess
 
 private fun appLabel(pm: android.content.pm.PackageManager, pkg: String) =
     runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)

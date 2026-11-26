@@ -32,6 +32,8 @@ class ContentRepository(
         justWatch: JustWatchClient, tmdb: TmdbClient, music: MusicCatalog? = null
     ) : this(dao, genres, prefs, scope, justWatch::page, tmdb::enrich, music)
 
+    /** Installed services; titles only an uninstalled app could play drop out until it is back. */
+    private val services: StateFlow<List<String>> = Playable.services
     private val mutableFilters = MutableStateFlow(Filters())
     override val filters: StateFlow<Filters> = mutableFilters.asStateFlow()
     override val personalise: StateFlow<Boolean> = prefs.prefs.map { it.personalise }
@@ -50,21 +52,21 @@ class ContentRepository(
     private fun <T> Flow<T>.offMain() = flowOn(Dispatchers.Default)
 
     // Playlists are part of the flow so a JioSaavn refresh shows up without a restart.
-    private val content = combine(dao.observeTitles(), prefs.prefs, music?.playlists ?: flowOf(emptyList())) { rows, settings, _ ->
+    private val content = combine(dao.observeTitles(), prefs.prefs, music?.playlists ?: flowOf(emptyList()), services) { rows, settings, _, playable ->
         val playlists = music?.forLangs(settings.musicLangs).orEmpty().map { it.toTitle() }
         (playlists + rows.map { it.toTitle() }).distinctBy { it.id }.filter {
-            isAllowed(it, settings.videoLangs.intersect(VIDEO_LANGUAGES), VIDEO_SERVICES, settings.musicLangs)
+            isAllowed(it, settings.videoLangs.intersect(VIDEO_LANGUAGES), playable, settings.musicLangs)
         }
     }.offMain()
     private val ranked = combine(content, learning, prefs.prefs, filters) { titles, learned, settings, f ->
         rank(titles, f, settings.personalise, learned.taste, learned.rejected, genres,
-            settings.videoLangs.intersect(VIDEO_LANGUAGES), settings.musicLangs) to learned.decided
+            settings.videoLangs.intersect(VIDEO_LANGUAGES), settings.musicLangs, services.value) to learned.decided
     }.offMain()
     override val forYou: Flow<List<Title>> = ranked.map { it.first }
     // Swipe rates movies and shows only, so For you's Music tab must not empty it.
     override val swipeQueue: Flow<List<Title>> = combine(content, learning, prefs.prefs, filters) { titles, learned, settings, f ->
         rank(titles, f.copy(kinds = f.kinds - Kind.MUSIC), settings.personalise, learned.taste, learned.rejected, genres,
-            settings.videoLangs.intersect(VIDEO_LANGUAGES), settings.musicLangs)
+            settings.videoLangs.intersect(VIDEO_LANGUAGES), settings.musicLangs, services.value)
             .filter { it.kind != Kind.MUSIC && it.id !in learned.decided }
     }.offMain()
     // Chips follow the selected tab, so the Music tab offers music genres rather than movie ones.

@@ -74,7 +74,7 @@ fun HomeScreen(prefs: Prefs, source: HomeContentSource, installed: List<AppEntry
             }.onFailure { Toast.makeText(context, "Google Assistant isn't available on this TV", Toast.LENGTH_LONG).show() }
         }
     }
-    if (card("youtube")) YouTubeCard(box("youtube"), latestVideo, imageLoader) { nav.push(Screen.YouTube(null)) }
+    if (card("youtube") && installed.any { it.pkg == "org.smarttube.stable" }) YouTubeCard(box("youtube"), latestVideo, imageLoader) { nav.push(Screen.YouTube(null)) }
     if (card("dock")) Dock(installed, prefs, at(80, 752, 1760, 256), { onApp(it.pkg, it.label) },
         { nav.push(Screen.AllApps) }, { nav.push(Screen.Settings) }, onPrefs, { nav.push(Screen.ScreenOff) }) { nav.push(Screen.History) }
 }
@@ -96,7 +96,10 @@ fun TvApp(nav: Nav, prefsRepository: PrefsRepository, source: HomeContentSource,
     val featured = remember(prefs.musicLangs, playlists) { runCatching { music.featuredPlaylist(LocalDate.now(), prefs.musicLangs) }.getOrNull() }
     LaunchedEffect(stack.last()) { if (stack.last() == Screen.Home) runCatching { youTube.feed.onHomeShown() } }
     DisposableEffect(images) { onDispose { images.shutdown() } }
-    LaunchedEffect(catalogRevision) { installed = withContext(Dispatchers.IO) { AppCatalog(context).installed() } }
+    LaunchedEffect(catalogRevision) {
+        installed = withContext(Dispatchers.IO) { AppCatalog(context).installed() }
+        Playable.setInstalled(installed.mapTo(mutableSetOf()) { it.pkg })
+    }
     fun feedback(result: LaunchResult) {
         if (result is LaunchResult.NotInstalled) Toast.makeText(context,
             "${result.label} isn't installed on this TV yet", Toast.LENGTH_LONG).show()
@@ -127,11 +130,9 @@ fun TvApp(nav: Nav, prefsRepository: PrefsRepository, source: HomeContentSource,
             if (playlist != null) openPlaylist(playlist)
             return@play
         }
-        val servicePackages = mapOf("prv" to "com.amazon.amazonvideo.livingroom", "jhs" to "in.startv.hotstar",
-            "snl" to "com.sonyliv", "zee" to "com.graymatrix.did", "atp" to "com.apple.atve.androidtv.appletv")
-        val offer = title.offers.firstOrNull { o -> o.service in servicePackages && (o.audio.any { it in prefs.videoLangs } || (o.audio.isEmpty() && title.originalLanguage in prefs.videoLangs)) }
+        val offer = playableOffer(title, prefs.videoLangs)
         if (offer != null) {
-            val pkg = servicePackages.getValue(offer.service)
+            val pkg = SERVICE_PACKAGES.getValue(offer.service)
             val url = playUrl(offer.service, offer.url)
             val result = Launcher.openUrlIn(context, pkg, url, serviceName(offer.service), fresh = needsFreshStart(offer.service))
             launched(result, title.historyEntry(pkg, url, serviceLabel(offer.service)))

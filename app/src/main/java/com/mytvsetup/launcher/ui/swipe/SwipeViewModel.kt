@@ -94,14 +94,10 @@ class SwipeViewModel(private val repo: HomeContentSource, private val launcher: 
     }
 }
 
-internal val servicePackages = mapOf("prv" to "com.amazon.amazonvideo.livingroom", "jhs" to "in.startv.hotstar",
-    "snl" to "com.sonyliv", "zee" to "com.graymatrix.did", "atp" to "com.apple.atve.androidtv.appletv")
+internal val servicePackages = com.mytvsetup.launcher.content.SERVICE_PACKAGES
 
-/** Replace with LanguageRule.bestOffer at the controller merge; that module is absent here. */
-internal fun swipeOffer(title: Title): Offer? = title.offers.firstOrNull { offer ->
-    offer.service in servicePackages && (offer.audio.any { it == "hi" || it == "en" } ||
-        (offer.audio.isEmpty() && title.originalLanguage in setOf("hi", "en")))
-}
+/** The Hindi or English offer on an installed app. */
+internal fun swipeOffer(title: Title): Offer? = com.mytvsetup.launcher.content.playableOffer(title, setOf("hi", "en"))
 
 internal fun swipeAudioLabel(title: Title): String? {
     val offer = swipeOffer(title) ?: return null

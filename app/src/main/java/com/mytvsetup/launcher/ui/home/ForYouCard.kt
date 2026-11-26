@@ -146,7 +146,7 @@ fun Poster(title: Title, imageLoader: ImageLoader, modifier: Modifier, info: Str
         Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
             Text(title.title, fontFamily = Outfit, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
                 overflow = TextOverflow.Ellipsis, color = Color.White, lineHeight = 20.sp)
-            Text(if (title.kind == Kind.MUSIC) "LISTEN" else serviceName((title.offers.firstOrNull { o -> o.audio.any { it == "hi" || it == "en" } } ?: title.offers.firstOrNull())?.service), Modifier.padding(top = 5.dp),
+            Text(if (title.kind == Kind.MUSIC) "LISTEN" else serviceName((playableOffer(title, setOf("hi", "en")) ?: title.offers.firstOrNull())?.service), Modifier.padding(top = 5.dp),
                 fontFamily = Outfit, fontSize = 11.sp, letterSpacing = 1.sp, color = Color(0xFFBFE3FF))
         }
     }
